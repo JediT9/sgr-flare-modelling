@@ -192,7 +192,7 @@ def main():
         print(result.nfev, result.nit)
         all_results = np.vstack((all_results, result.x))
 
-    np.savetxt('results.csv', all_results, delimiter=',')
+    np.savetxt('sgr-flare-modelling/results.csv', all_results, delimiter=',')
     calc_error_in_flare_shape(result.x, section_around_flare, 8000, True)
 
 
