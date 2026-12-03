@@ -8,6 +8,7 @@ from datetime import date
 import time
 import warnings
 warnings.filterwarnings("error")
+warnings.filterwarnings("ignore", message="delta_grad == 0.0. Check if the approximated function is linear.")
 
 matplotlib.use("tkagg")
 
@@ -32,9 +33,9 @@ def process_time_step_orbit_solve_ivp(t, r_from_q, energy_term, h, q, lightspeed
 def process_radius_step_orbit_solve_ivp(r, t, gamma, h_on_c, lightspeed):
     """Calculate dt/dr at a given distance, where r and b are in terms of r_g.  UPDATED FOR NEW COORDINATES."""
     try:
-        d_tau = -1 / (lightspeed * np.sqrt(gamma ** 2 - (1 - 2 / r) * (1 + (h_on_c / r) ** 2) + 10 ** -14))
+        d_tau = -1 / (lightspeed * np.sqrt(gamma ** 2 - (1 - 2 / r) * (1 + (h_on_c / r) ** 2) + 10 ** -13))
         # d_tau = -1 / np.sqrt(energy_term - (1 - r_s / r) * (lightspeed ** 2 + h ** 2 / r ** 2) + 0.00001)
-        d_t = -1 / (lightspeed * (1 - 2 / r) / gamma * np.sqrt(gamma ** 2 - (1 - 2 / r) * (1 + (h_on_c / r) ** 2) + 10 ** -14))
+        d_t = -1 / (lightspeed * (1 - 2 / r) / gamma * np.sqrt(gamma ** 2 - (1 - 2 / r) * (1 + (h_on_c / r) ** 2) + 10 ** -13))
     except RuntimeWarning:
         print(r, gamma, h_on_c, lightspeed)
         print(f"dtau sqrt = {gamma ** 2} - {(1 - 2 / r) * (1 + (h_on_c / r) ** 2)}")
@@ -78,6 +79,10 @@ def new_integrate_luminosity(time_points, v_inf, b_inf, progenitor_radius, vapor
     # Other parameters
     if prints:
         print(v_inf)
+    try:
+        v_inf.to(u.m / u.s)
+    except AttributeError:
+        v_inf = v_inf * u.m / u.s
     initial_distance = 30
     initial_radius = np.linspace(min_boulder_size, max_boulder_size, 1000) * u.m
     rho = 1000 * u.kg / (u.m ** 3)
@@ -172,6 +177,12 @@ def calc_error_in_flare_shape(inputs, flare_info, time_res, plot=False):
     return np.sum(error ** 2)
 
 
+def valid_flare_constraint(input_params):
+    """Calculate the difference between the current b and the max allowed b for that velocity"""
+    max_b = q_squared_to_b_squared(30, input_params[0] * u.m / u.s)
+    return max_b.value - input_params[1] ** 2
+
+
 def main():
     # Load in section of observed light curve
     all_results = np.zeros((1, 9))
@@ -186,13 +197,14 @@ def main():
         section_around_flare = jwst_data[abs(jwst_data[:, 0] - flare[0]) * 24 * 3600 < flare[1]]
         section_around_flare[:, 0] = (section_around_flare[:, 0] - flare[0]) * 24 * 3600
 
-        result = scipy.optimize.differential_evolution(calc_error_in_flare_shape, ((1, 10 ** 5), (1, 20000), (1, 10000), (0.001, 10), (0.5, 5), (-1000, 1000), (1, 10), (100, 300), (-10, 10)), args=(section_around_flare, 8000),
-                                                       workers=20, updating='deferred')
+        con = scipy.optimize.NonlinearConstraint(valid_flare_constraint, 0, np.inf)
+        result = scipy.optimize.differential_evolution(calc_error_in_flare_shape, ((1, 10 ** 6), (1, 100000), (1, 100000), (0.001, 10), (1.4, 2), (-1000, 1000), (1, 1.1), (200, 201), (-10, 10)), args=(section_around_flare, 8000),
+                                                       workers=20, updating='deferred', constraints=con)
         print(result.x, calc_error_in_flare_shape(result.x, section_around_flare, 8000))
         print(result.nfev, result.nit)
         all_results = np.vstack((all_results, result.x))
 
-    np.savetxt('sgr-flare-modelling/results.csv', all_results, delimiter=',')
+    np.savetxt('sgr-flare-modelling/results_improved_v_range.csv', all_results, delimiter=',')
     calc_error_in_flare_shape(result.x, section_around_flare, 8000, True)
 
 
