@@ -108,23 +108,27 @@ def generate_lightcurve(num_flares, length, num_time_points):
 
 
 def main():
-    num_flares, length, dt = 10000, 180000, 0.1
-    lightcurve, parameters = generate_lightcurve(num_flares, length, int(length / dt))
-    plt.figure()
-    plt.plot(lightcurve[0, :], lightcurve[1, :])
-    # plt.yscale('log')
-    plt.xlabel("Time [s]")
-    plt.ylabel('Total observed flux')
-    plt.title(f"Number of flares={num_flares}")
+    save_file = '/sgr-flare-modelling/Generated_lc/generated_run_2'
+    num_flares, length, dt = 10000, 100000, 2
+    while True:
+        lightcurve, parameters = generate_lightcurve(num_flares, length, int(length / dt))
+        np.savetxt(save_file + '_lc.txt', lightcurve)
+        np.savetxt(save_file + '_params.txt', parameters)
+        plt.figure()
+        plt.plot(lightcurve[0, :], lightcurve[1, :])
+        # plt.yscale('log')
+        plt.xlabel("Time [s]")
+        plt.ylabel('Total observed flux')
+        plt.title(f"Number of flares={num_flares}")
 
-    fig, axs = plt.subplots(4)
-    indices = [0, 1, 2, 5]
-    names = ["v", 'b', 'r_i', 'tidal disrupt time']
-    for index in range(len(indices)):
-        axs[index].hist(parameters[:, indices[index]], 50, label=names[index])
-        axs[index].legend()
+        fig, axs = plt.subplots(4)
+        indices = [0, 1, 2, 5]
+        names = ["v", 'b', 'r_i', 'tidal disrupt time']
+        for index in range(len(indices)):
+            axs[index].hist(parameters[:, indices[index]], 50, label=names[index])
+            axs[index].legend()
 
-    plt.show()
+        plt.show()
 
 
 if __name__ == '__main__':
