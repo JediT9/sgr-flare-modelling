@@ -47,7 +47,6 @@ def calc_radius_loss(distance, fudge, dt):
     return dr_frag
 
 
-@profile
 # Integrate over an orbit using solve_ivp and return its luminosity curve
 def new_integrate_luminosity(time_points, v_inf, b_inf, progenitor_radius, vaporization_fudge_factor, boulder_size_power_law, perihelion_time, 
                              min_boulder_size, max_boulder_size, prints=False):
@@ -194,10 +193,6 @@ def testing_runtimes():
         new_integrate_luminosity(8000, 100000, 12000, 5000, 1, 1.8, 0, 1, 200)
     stop2 = time.perf_counter()
     start1 = time.perf_counter()
-    for _ in range(repeats):
-        old_integrate_luminosity(8000, 100000, 12000, 5000, 1, 1.8, 0, 1, 200)
-    stop1 = time.perf_counter()
-    print(f'Old version took {(stop1 - start1):.2f}s, {(stop1 - start1) / repeats}s per iteration')
     print(f'New version took {(stop2 - start2):.2f}s, {(stop2 - start2) / repeats}s per iteration')
     
 

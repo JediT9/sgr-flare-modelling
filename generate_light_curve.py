@@ -68,6 +68,7 @@ def process_orbit_integration(params, args):
     return flare_to_use
 
 
+@profile
 def unpacking_apply_along_axis(all_args):
     """Accounts for pool.map only supplying a single argument"""
     start = time.perf_counter()
@@ -80,8 +81,8 @@ def unpacking_apply_along_axis(all_args):
         orbit, flare, closest_approaches = new_integrate_luminosity(8000, *params)
         flare_to_use = np.interp(times, orbit.y[1, 1:] + params[5], flare, left=0, right=0)
         lc += flare_to_use
-        np.max(flare_to_use, out=peaks[row_index, -2])
-        np.sum(flare_to_use / np.diff(times), out=peaks[row_index, -1])
+        peaks[row_index, -2] = np.max(flare_to_use)
+        peaks[row_index, -1] = np.sum(flare_to_use / np.append(np.mean(np.diff(times)), np.diff(times)))
     
         
     print(f"total time: {time.perf_counter() - start}")
@@ -99,7 +100,7 @@ def parallel_apply_along_axis(arr, args):
     pool.join()
     return np.sum(np.array([row[0] for row in individual_results]), 0), np.vstack([row[1] for row in individual_results])
 
-@profile
+
 def generate_lightcurve(num_flares, length, num_time_points):
     """Generate an expected sgr A* light curve with the given number of flares spread across a given length of time"""
     flare_params = generate_random_parameters(int(num_flares / 0.04), length)  # num_flares is scaled up as only ~5% of generated will pass checks
@@ -110,16 +111,20 @@ def generate_lightcurve(num_flares, length, num_time_points):
 
 
 def main():
-    save_file = 'sgr-flare-modelling/Generated_lc/generated_run_1'
-    num_flares, length, dt = 100 * 10000, 10000, 2
+    save_file = 'sgr-flare-modelling/Generated_lc/generated_run_1fps'
+    num_flares, length, dt = 100000, 100000, 2
     while True:
         lightcurve, parameters = generate_lightcurve(num_flares, length, int(length / dt))
         lightcurve = np.transpose(lightcurve)
-        existing_lc = np.loadtxt(save_file + '_lc.txt')
-        lightcurve[:, 0] += existing_lc[-1, 0] + dt
-        existing_params = np.loadtxt(save_file + '_params.txt')
-        np.savetxt(save_file + '_lc.txt', np.vstack((existing_lc, lightcurve)))
-        np.savetxt(save_file + '_params.txt', np.vstack((existing_params, parameters)))
+        try:
+            existing_lc = np.loadtxt(save_file + '_lc.txt')
+            lightcurve[:, 0] += existing_lc[-1, 0] + (100 * dt)
+            existing_params = np.loadtxt(save_file + '_params.txt')
+            np.savetxt(save_file + '_lc.txt', np.vstack((existing_lc, lightcurve)))
+            np.savetxt(save_file + '_params.txt', np.vstack((existing_params, parameters)))
+        except FileNotFoundError:
+            np.savetxt(save_file + '_lc.txt', lightcurve)
+            np.savetxt(save_file + '_params.txt', parameters)
         plt.figure()
         plt.plot(lightcurve[:, 0], lightcurve[:, 1])
         # plt.yscale('log')
