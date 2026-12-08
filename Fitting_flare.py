@@ -12,7 +12,6 @@ from numba import njit, float64, jit
 warnings.filterwarnings("error")
 warnings.filterwarnings("ignore", message="delta_grad == 0.0. Check if the approximated function is linear.")
 
-matplotlib.use("tkagg")
 
 # Define constants
 sag_a_r_s = 1.2 * 10 ** 10  # https://academic.oup.com/mnras/article/421/2/1315/1134797?login=false
@@ -48,28 +47,36 @@ def calc_radius_loss(distance, fudge, dt):
 
 # @jit(float64[:](float64[:], float64[:], float64, float64, float64, float64, float64))
 @profile
+@njit(cache=True)
 def calc_flare_curve(ode_result_r, ode_result_tau, vaporization_fudge_factor, min_boulder_size, max_boulder_size, progenitor_radius, boulder_size_power_law):
     """calculate the flare shape from an orbit"""
     initial_radius = np.linspace(min_boulder_size, max_boulder_size, 1000)
     rho = 1000
     epsilon = 0.1
     dt = ode_result_tau[1:] - ode_result_tau[:-1]
-    radius_loss_at_each_t = vaporization_fudge_factor * 10 / 200 * (ode_result_r[1:] / 10) ** -3 * dt
+    radius_loss_rate = vaporization_fudge_factor * 10 / 200 * (ode_result_r[1:] / 10) ** -3
+    radius_loss_at_each_t = radius_loss_rate * dt
     total_radius_lost = np.cumsum(radius_loss_at_each_t)
-    calculate_luminosities = np.ones((radius_loss_at_each_t.shape[0], 1000))
-    calculate_luminosities *= total_radius_lost[:, None]
-    calculate_luminosities = np.subtract(initial_radius, calculate_luminosities)
-    calculate_luminosities = np.maximum(calculate_luminosities, 0)
-    calculate_luminosities = np.multiply(total_radius_lost[:, None], calculate_luminosities)
-    calculate_luminosities *= (1 - 2 / (ode_result_r[1:]))[:, None]  # Added to account for redshift
+
     scale_factors = initial_radius ** -boulder_size_power_law
     total_volume = (4 / 3) * pi * progenitor_radius ** 3
     unscaled_fragment_volume = np.sum(scale_factors * (4 / 3) * pi * initial_radius ** 3)
     scale_factors_volume_adjusted = scale_factors * total_volume / unscaled_fragment_volume
-    scaled_luminosities = np.empty_like(radius_loss_at_each_t)
-    scaled_luminosities = np.dot(calculate_luminosities, scale_factors_volume_adjusted)
+
+    # add each fragment size's contribution at every time
+    scaled_luminosities = np.zeros(len(total_radius_lost))
+    for fragment in range(len(initial_radius)):
+        for time_step in range(len(total_radius_lost)):
+            radius_at_this_time = max(initial_radius[fragment] - total_radius_lost[time_step], 0.)
+            scaled_luminosities[time_step] += scale_factors_volume_adjusted[fragment] * radius_at_this_time ** 2
+
+    scaled_luminosities *= radius_loss_rate
+    scaled_luminosities *= (1 - 2 / ode_result_r[1:])  # Added to account for redshift
     scaled_luminosities *= (epsilon * c ** 2 * 4 * pi * rho)
-    scaled_luminosities /= dt  # Added to give rate per unit time
+
+    # already sorted above now:
+    # scaled_luminosities /= dt  # Added to give rate per unit time
+    # cancelling dt also avoids 0/0 if two stored proper times are identical :)
     return scaled_luminosities
 
 
@@ -177,7 +184,7 @@ def old_integrate_luminosity(time_points, v_inf, b_inf, progenitor_radius, vapor
         plt.show()
     radius_loss_at_each_t = calc_radius_loss(ode_result.t[1:], vaporization_fudge_factor, np.diff(ode_result.y[0, :]))
     total_radius_lost = np.empty_like(radius_loss_at_each_t)
-    np.cumulative_sum(radius_loss_at_each_t, out=total_radius_lost)
+    np.cumsum(radius_loss_at_each_t, out=total_radius_lost)
     if prints:
         print(np.max(total_radius_lost))
     radiuses_at_each_time = np.tile(total_radius_lost, (len(initial_radius), 1))
@@ -273,14 +280,15 @@ def main():
 def testing_runtimes():
     """Benchmark how long a function is taking to run"""
     print(time.perf_counter())
+    new_integrate_luminosity(8000, 100000, 12000, 5000, 1, 1.8, 0, 1, 200)
     repeats = 10
     start2 = time.perf_counter()
     for _ in range(repeats):
-        new_integrate_luminosity(8000, 100000, 12000, 5000, 1, 1.8, 0, 1, 200)
+        orbit, flare, closest = new_integrate_luminosity(8000, 100000, 12000, 5000, 1, 1.8, 0, 1, 200)
     stop2 = time.perf_counter()
     start1 = time.perf_counter()
     for _ in range(repeats):
-        old_integrate_luminosity(8000, 100000, 12000, 5000, 1, 1.8, 0, 1, 200)
+        orbit, flare, closest = old_integrate_luminosity(8000, 100000, 12000, 5000, 1, 1.8, 0, 1, 200)
     stop1 = time.perf_counter()
     print(f'New version took {(stop2 - start2):.2f}s, {(stop2 - start2) / repeats}s per iteration')
     print(f'Old version took {(stop1 - start1):.2f}s, {(stop1 - start1) / repeats}s per iteration')

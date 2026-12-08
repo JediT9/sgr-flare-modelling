@@ -1,4 +1,7 @@
-numpy
-matplotlib
-scipy
 astropy
+matplotlib
+numpy
+scipy
+datetime
+line_profiler
+numba
