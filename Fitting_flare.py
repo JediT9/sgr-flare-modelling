@@ -28,9 +28,9 @@ def q_squared_to_b_squared(q, v):
 def process_radius_step_orbit_solve_ivp(r, t, gamma, h_on_c, lightspeed):
     """Calculate dt/dr at a given distance, where r and b are in terms of r_g.  UPDATED FOR NEW COORDINATES."""
     try:
-        d_tau = -1 / (lightspeed * np.sqrt(gamma ** 2 - (1 - 2 / r) * (1 + (h_on_c / r) ** 2) + 10 ** -13))
+        d_tau = -1 / (lightspeed * np.sqrt(gamma ** 2 - (1 - 2 / r) * (1 + (h_on_c / r) ** 2) + 5 * 10 ** -13))
         # d_tau = -1 / np.sqrt(energy_term - (1 - r_s / r) * (lightspeed ** 2 + h ** 2 / r ** 2) + 0.00001)
-        d_t = -1 / (lightspeed * (1 - 2 / r) / gamma * np.sqrt(gamma ** 2 - (1 - 2 / r) * (1 + (h_on_c / r) ** 2) + 10 ** -13))
+        d_t = -1 / (lightspeed * (1 - 2 / r) / gamma * np.sqrt(gamma ** 2 - (1 - 2 / r) * (1 + (h_on_c / r) ** 2) + 5 * 10 ** -13))
     except RuntimeWarning:
         print(r, gamma, h_on_c, lightspeed)
         print(f"dtau sqrt = {gamma ** 2} - {(1 - 2 / r) * (1 + (h_on_c / r) ** 2)}")

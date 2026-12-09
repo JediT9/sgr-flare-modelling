@@ -5,3 +5,4 @@ scipy
 datetime
 line_profiler
 numba
+tqdm
